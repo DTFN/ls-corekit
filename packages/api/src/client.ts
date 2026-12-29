@@ -31,7 +31,7 @@ export interface HttpClientOptions extends Pick<AxiosCreate,
   rawResponseUrls?: string[]
   /** 下载文件返回 JSON 错误时需走 onLoginExpired / onNoPermission 的 code，默认取登录失效码与无权限码合集 */
   downloadErrorCodes?: Array<Code>
-  /** 非静默错误的消息提示回调（业务注入 ElMessage / Toast） */
+  /** 非静默错误的消息提示回调，由调用方注入 */
   onMessage?: (msg: string, code: Code) => void
   /** 登录失效回调 */
   onLoginExpired?: (msg: string, code: Code) => void

@@ -1,134 +1,144 @@
 # ls-corekit
 
-零数科技前端基础能力库（TypeScript，纯 ESM），发布在公司 npm 组织 `@lingshugroup` 下。
+前端基础能力库（TypeScript，纯 ESM，pnpm monorepo）。npm 上发布**两个**独立包：`@lingshugroup/corekit-api` 与 `@lingshugroup/corekit-monitor`，可按需分别安装、独立升版。
 
-## 包结构
+## 目录与包结构
 
-采用「独立子包 + 转发壳包」结构：子包各自独立版本、独立发布；壳包负责承接带斜杠的子路径导入。
+```text
+ls-corekit/
+├── packages/
+│   ├── api/            # @lingshugroup/corekit-api（Axios 请求封装）
+│   └── monitor/        # @lingshugroup/corekit-monitor（监控封装）
+├── scripts/
+└── docs/
+```
 
-| 包名 | 目录 | 作用 | 业务侧导入示例 |
-| --- | --- | --- | --- |
-| `@lingshugroup/corekit-api` | `packages/api` | Axios 请求封装（防重、并发池、错误分类回调、文件下载） | `import Request from '@lingshugroup/corekit-api'` |
-| `@lingshugroup/corekit-monitor` | `packages/monitor` | 基于 `@sentry/browser` 的监控封装与接口错误上报适配 | `import { initMonitor } from '@lingshugroup/corekit-monitor'` |
-| `@lingshugroup/corekit` | `packages/corekit` | 聚合壳包，仅转发子包能力 | `import Request from '@lingshugroup/corekit/api'` |
+| 目录 | 发布包名 | 能力 |
+| --- | --- | --- |
+| `packages/api` | `@lingshugroup/corekit-api` | 请求封装（防重、并发池、错误回调、下载、`createHttpClient`） |
+| `packages/monitor` | `@lingshugroup/corekit-monitor` | 监控封装与接口错误脱敏上报（基于 `@sentry/browser`，兼容 Sentry 协议服务） |
 
-> **安装名与导入路径的区别**：npm 包名只允许 `@scope/name` 一层斜杠。`pnpm add @lingshugroup/corekit/api` 会被 npm 当作本地磁盘目录而报错。
-> - 安装包名写：`@lingshugroup/corekit` 或 `@lingshugroup/corekit-api`。
-> - 代码 import 路径可写：`@lingshugroup/corekit/api`、`@lingshugroup/corekit/monitor`。
+> **为什么不是 `@lingshugroup/corekit/api`？**
+> npm 包名只允许 `@scope/name` 一层斜杠，`@lingshugroup/corekit/api` 不是合法包名，`pnpm add @lingshugroup/corekit/api` 会被解析为本地目录 `file:@lingshugroup/corekit/api`。因此需要「两个包、可单独安装」时，包名为 `@lingshugroup/corekit-api` 和 `@lingshugroup/corekit-monitor`。
 
-## 快速使用
+## 业务侧安装与导入
 
-### 方式一：安装聚合壳包（子路径导入）
+按需单独安装：
 
 ```bash
-pnpm add @lingshugroup/corekit
+pnpm add @lingshugroup/corekit-api
+pnpm add @lingshugroup/corekit-monitor
 ```
 
 ```ts
-import Request from '@lingshugroup/corekit/api'
-import { createApiErrorReporter, initMonitor } from '@lingshugroup/corekit/monitor'
+import Request, { createHttpClient } from '@lingshugroup/corekit-api'
+import { initMonitor, createApiErrorReporter } from '@lingshugroup/corekit-monitor'
 ```
 
-### 方式二：按需安装独立子包
+两个包互不依赖，第三方依赖各自声明在对应包的 `dependencies` 中，随包自动安装。完整配置参数表与 API 说明见 `packages/api/README.md` 与 `packages/monitor/README.md`。
 
-```bash
-pnpm add @lingshugroup/corekit-api @lingshugroup/corekit-monitor
-```
+业务错误与下载 JSON 错误统一 reject 为带 `code`、`message` 的 `Error` 对象；HTTP/网络错误 reject 原始 AxiosError。业务码文案通过 `statusMsg` 注入，核心包不内置任何业务码。
+
+### 组合接入示例
+
+库不依赖任何 UI 框架，所有提示与跳转由调用方通过回调注入：
 
 ```ts
-import Request from '@lingshugroup/corekit-api'
-import { createApiErrorReporter, initMonitor } from '@lingshugroup/corekit/monitor'
-```
-
-### 推荐：使用 `createHttpClient`（整合 YLHM 三端公共请求模式）
-
-`createHttpClient` 已将 `YLHM/web` 中 admin / school / h5 三端 `src/apis/request.ts` 重复的样板逻辑收进包内：
-- 自动提供保留泛型签名的 `get / post / put / del / getDown / postDown / getDownFile / postDownFile`（可直接解构导出，无需手写 8 行 `.bind`）。
-- `loginExpiredCodes`（默认 `[401]`）与 `noPermissionCodes`（默认 `[403]`）默认静默，不触发 `onMessage`，分别进入 `onLoginExpired` / `onNoPermission`；其余错误进入 `onMessage`。
-- `rawResponseUrls` 替代原 `otherApi` 数组，白名单接口直接返回完整响应信封；自定义登录失效码无需手写进 `statusMsg` 也会触发对应回调。
-- `downloadErrorCodes` 默认取「登录失效码 + 无权限码」合集，与原 `downloadFileErrorCodes` 行为一致。
-- `resolveBaseUrl(path, baseUrl, proxyConfig)` 为纯函数版的 `getApiBaseUrl`（不依赖 `import.meta.env`）。
-
-库本身不依赖 Vue、Element Plus 或 Vant，所有 UI 提示与跳转由业务回调注入。
-
-#### 示例：原 PC 端（admin / school，Element Plus）改造对照
-
-改造前每个 `request.ts` 约 76~85 行，改造后仅需声明差异项：
-
-```ts
-import { createHttpClient, resolveBaseUrl } from '@lingshugroup/corekit/api'
-import { createApiErrorReporter, initMonitor } from '@lingshugroup/corekit/monitor'
-import { ElMessage } from 'element-plus'
-import { userInfoStore } from '@/stores'
-import { eventBus } from '@libs/plugins'
+import { createHttpClient, resolveBaseUrl } from '@lingshugroup/corekit-api'
+import { createApiErrorReporter, initMonitor } from '@lingshugroup/corekit-monitor'
 
 initMonitor({
-  dsn: 'https://c062c21136cb4233bf4839f97c14e3ce@glitchtip.lingshu.net/1',
-  enabled: ['pre', 'prod'].includes(import.meta.env.VITE_USER_NODE_ENV),
+  dsn: '<your-sentry-dsn>',
+  enabled: true,
+  environment: 'production',
   tracesSampleRate: 0.1,
 })
 
-const loginUrl = import.meta.env.VITE_LOGIN_URL
-
 const http = createHttpClient({
-  baseURL: resolveBaseUrl('/api', import.meta.env.VITE_API_URL, import.meta.env.VITE_PROXY),
-  getToken: () => (userInfoStore() as any)?.userInfoGetters?.token,
-  // 业务特有的特殊返回接口（此处以 school 为例，按需替换列表）
-  rawResponseUrls: [
-    '/api/v1/student-management/excel-import',
-    '/api/v1/student-management/batch-assign-class',
-  ],
-  onMessage: (msg, code) => {
-    ElMessage({ message: msg || `请求错误(${code})`, type: 'error', grouping: true })
+  baseURL: resolveBaseUrl('/api', 'https://api.example.com', '[["/api", "http://127.0.0.1:8080"]]'),
+  getToken: () => localStorage.getItem('token') || undefined,
+  statusMsg: {
+    601: '请先登录',
+    5002: '登录失效，请重新登录',
   },
-  onLoginExpired: (msg) => {
-    userInfoStore().clearUserInfoAction()
-    if (msg) ElMessage.error(msg)
-    setTimeout(() => window.location.replace(loginUrl), 1000)
-  },
-  onNoPermission: () => {
-    eventBus.emit('noPermission', true)
-  },
-  onApiError: createApiErrorReporter(), // 统一接口错误脱敏并上报 GlitchTip
+  loginExpiredCodes: [401, 601, 5002],
+  onMessage: (msg, code) => console.warn(`请求错误(${code}): ${msg}`),
+  onLoginExpired: () => window.location.assign('/login'),
+  onNoPermission: () => console.warn('无权限'),
+  onApiError: createApiErrorReporter(),
 })
 
 export const { get, post, put, del, getDown, postDown, getDownFile, postDownFile } = http
 export default http.axios
 ```
 
-业务 `apis/interface/*.ts` 中的 `import { get, post } from '@/apis/request'` 以及 `get<Detail>(...)` 泛型调用**无需任何改动**。
-
 ## 本地开发
+
+> 环境与源说明：
+> - 项目 `.npmrc` 的 `registry` 设为 `https://registry.npmmirror.com/`，让本机安装依赖走国内镜像（避免直连官方源出现 `UND_ERR_DESTROYED` 断连）；CI 安装与发布已通过环境变量 / `publishConfig.registry` 统一指定官方源 `https://registry.npmjs.org`。
+> - pnpm 11 不再读取 `package.json` 中的 `pnpm.onlyBuiltDependencies`；`esbuild` 安装脚本的执行权限在 `pnpm-workspace.yaml` 的 `allowBuilds: { esbuild: true }` 中配置。
 
 ```bash
 pnpm install
-pnpm build       # 按拓扑顺序构建所有子包与壳包
-pnpm typecheck   # 类型检查（壳包类型解析依赖子包先完成 build）
-pnpm test        # 运行各子包 Vitest 单元测试
+pnpm build       # 构建 packages/api、packages/monitor 各自的 dist
+pnpm typecheck   # 类型检查
+pnpm test        # 运行 Vitest 单元测试
 pnpm lint        # ESLint 检查
 ```
 
-## 发布流程（Changesets + GitHub Actions）
+## 分支与发布流程（dev 开发，合并 main 自动升版发布）
 
-1. 修改某个子包代码后，在仓库根目录执行 `pnpm changeset`，选择改动的包与版本级别（patch / minor / major），填写变更说明并随代码提交 PR。
-2. PR 合并到 `main` 后，`Release` 工作流会通过 `changesets/action` 自动创建（或更新）一个 **Version Packages PR**，集中展示各包新版本号和 CHANGELOG。
-3. 审核并合并该 Version Packages PR 后，CI 会自动执行构建，并且**只 publish 版本发生变化的包**到 `https://registry.npmjs.org`。
+### 分支职责
+- **`dev`**：日常开发集成分支。提交到 `dev`（或向 `dev`/`main` 提 PR）只跑 `CI` 检查（构建、类型检查、单测），**不发 npm**。
+- **`main`**：发布分支。push / 合并到 `main` 触发 `Release` 工作流，按提交类型自动升版并**只发布版本有变化的包**。
 
-### 为什么改子包不会连累壳包重发？
+### 自动升版规则（Conventional Commits）
 
-壳包对子包的依赖写作 `workspace:^`（发布时转换为 `^1.0.0` 范围），Changesets 配置了 `bumpVersionsWithWorkspaceProtocolOnly: true`。只要子包新版本仍在壳包的 semver 范围内（如 `1.0.0` → `1.0.1`），Changesets 就只发布该子包，不修改也不重发壳包。
+脚本 `scripts/version-from-commits.mjs` 自动分析上一次 `chore(release)` 之后的非 merge 提交，**无需手写 changeset、无需合并版本 PR**：
 
-业务方更新方式：
-- 只装了子包的项目：`pnpm update @lingshugroup/corekit-api`。
-- 装了壳包 `@lingshugroup/corekit` 的项目：同样执行 `pnpm update @lingshugroup/corekit-api`，即可只把 `node_modules` 里的 `api` 子包升级到 `^1.0.0` 范围内的最新版。
+| Commit 类型示例 | 版本变化 |
+| --- | --- |
+| `feat(api): ...` / `feat(monitor): ...` / `feat: ...` | 对应包 `minor` |
+| `fix(api): ...` / `fix(monitor): ...` / `perf:` / `revert:` | 对应包 `patch` |
+| `feat(api)!: ...` 或 body 含 `BREAKING CHANGE:` | 对应包 `major` |
+| `docs:` / `chore:` / `style:` / `refactor:` / `test:` / `ci:` | 不变，不发版 |
 
-### CI 前置条件
+- scope 写 `api` / `corekit-api` 只作用于 `@lingshugroup/corekit-api`，写 `monitor` / `corekit-monitor` 只作用于 `@lingshugroup/corekit-monitor`；scope 写 `all` / `corekit` 或不写 scope 时，按改动文件所在 `packages/api/`、`packages/monitor/` 分别归属，只改根 README / CI / `scripts/` 不发版。
+- 两个包版本完全独立，改动哪个包就只升哪个包的版本并只发布该包；Changesets 负责版本计算、CHANGELOG 生成与 tag。
 
-在 GitHub 仓库 `DTFN/ls-corekit` 的 **Settings → Secrets and variables → Actions** 中配置：
-- `NPM_TOKEN`：对 `@lingshugroup` 组织拥有 publish 权限的 npm Token（用于认证 `https://registry.npmjs.org` 发布）。
+### CI 自动执行顺序（合并到 `main` 后）
+1. 生成 changeset → `changeset version` 更新变动包的版本与 `CHANGELOG.md` → 以 `chore(release): ... [skip ci]` 自动 push 回 `main`。
+2. 构建与运行单测。
+3. 通过 **OIDC Trusted Publishing** 免 Token 执行 `pnpm -r publish --access public --tag latest --provenance --no-git-checks` → `pnpm changeset tag` 并推送标签。
 
-`GITHUB_TOKEN` 由 Actions 自动提供，工作流已声明 `contents: write` 与 `pull-requests: write` 权限。
+### GitHub Secrets
+只需在 `DTFN/ls-corekit` → **Settings → Secrets and variables → Actions** 配置 **`G_TOKEN`**（有本仓库写权限的 GitHub PAT，用于回写版本号 commit 与 tags；若 `main` 有分支保护需允许该账号直推）。**不需要 `NPM_TOKEN`**（如已添加请删除）。
+
+## 首次启用 OIDC 可信发布（一次性准备，之后永久自动）
+
+**日常发版不需要任何人登录 npm，也不需要 `NPM_TOKEN`。** 只有绑定 Trusted Publisher 时需要一次人工准备（npm 规定包必须先在 registry 上存在）。
+
+若此前已为两个包绑定过 Trusted Publisher 则无需重复操作；否则运行一键脚本（`scripts/bootstrap-oidc.mjs`）：
+
+```bash
+npm login --registry=https://registry.npmjs.org/
+pnpm bootstrap:oidc
+```
+
+脚本会：检查并升级本机 `npm` CLI（≥ 11.21）；构建两个包；若 npm 上没有同版本则用 `pnpm publish` 分别首发；用 `npm trust github <包名> --repo=DTFN/ls-corekit --file=release.yml --allow-publish --yes` 为两个包分别绑定 OIDC（途中按提示完成 2FA）；最后确保 `.changeset/activate-oidc.md` 存在。
+
+也可在网页核对：每个包的 npm **Settings → Trusted Publisher** 应为 GitHub Actions：`DTFN` / `ls-corekit` / `release.yml` / Environment 留空 / 勾选 `npm publish`。
+
+之后把改动提交并合并到 `main`（当前仓库已备好 `.changeset/activate-oidc.md`，会把两个包升到 `0.1.0`）：
+
+```bash
+git add -A
+git commit -m "chore(release): 只发布 api 与 monitor 两个独立包并启用 OIDC 自动发版"
+git push origin HEAD:main
+```
+
+跑通这一次后，以后只需在 `dev` 开发并合并到 `main` 即可全自动发版。
 
 ## 后续扩展新模块
 
-在 `packages/` 下按 `api` / `monitor` 的相同结构新增子包（包名采用 `@lingshugroup/corekit-<模块>`），并在壳包 `package.json` 的 `dependencies` 与 `exports`、以及 `src/<模块>/index.ts` 中补充转发即可。
+在 `packages/` 下新建包目录（独立 `package.json`、`tsup.config.ts` 与依赖），并在 `.github/workflows/release.yml` 对应的 OIDC Trusted Publisher 中为新包绑定一次 `DTFN/ls-corekit` / `release.yml`。`pnpm -r build` / `pnpm -r publish` 会自动覆盖新包。

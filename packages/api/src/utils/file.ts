@@ -1,5 +1,5 @@
 import type { AxiosResponse } from 'axios'
-import type { Code, FileSuffix } from '../types'
+import type { ApiErrorInfo, Code, FileSuffix } from '../types'
 
 const FILE_MIME_MAP: Record<FileSuffix, string> = {
   csv: 'application/vnd.ms-excel',
@@ -15,6 +15,8 @@ export interface ExportFileOptions {
   errorCodes?: Array<Code>
   onCustomCodeError?: (msg: string, code: Code) => void
   onMessage?: (msg: string, code: Code) => void
+  onApiError?: (errorInfo: ApiErrorInfo) => void
+  context?: Pick<ApiErrorInfo, 'url' | 'method' | 'params' | 'data'>
 }
 
 function getHeader(headers: any, name: string): string {
@@ -58,7 +60,7 @@ function resolveFileName(response: AxiosResponse): string {
  * @param options 错误码与回调配置
  */
 export function exportFile(request: Promise<AxiosResponse>, options: ExportFileOptions = {}): Promise<AxiosResponse> {
-  const { errorCodes = [], onCustomCodeError, onMessage } = options
+  const { errorCodes = [], onCustomCodeError, onMessage, onApiError, context } = options
 
   return request.then(async (response) => {
     const contentTypeHeader = getHeader(response.headers, 'content-type')
@@ -80,7 +82,18 @@ export function exportFile(request: Promise<AxiosResponse>, options: ExportFileO
         onMessage?.(msg, code)
       }
 
-      return Promise.reject(msg)
+      onApiError?.({
+        type: 'business',
+        url: context?.url || response.config?.url || '',
+        method: context?.method || response.config?.method || '',
+        code,
+        message: msg,
+        response,
+        params: context?.params ?? response.config?.params,
+        data: context?.data ?? response.config?.data,
+      })
+
+      return Promise.reject(Object.assign(new Error(msg), { code }))
     }
 
     const contentType = getHeader(response.headers, 'content-type')

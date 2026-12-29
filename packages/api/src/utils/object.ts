@@ -41,3 +41,17 @@ export function isFormLikeContentType(config: AxiosRequestConfig): boolean {
   return typeof contentType === 'string'
     && (contentType.includes('multipart/form-data') || contentType.includes('application/x-www-form-urlencoded'))
 }
+
+export function isNonSerializablePayload(value: unknown): boolean {
+  if (!value || typeof value !== 'object')
+    return false
+
+  if (typeof FormData !== 'undefined' && value instanceof FormData)
+    return true
+  if (typeof Blob !== 'undefined' && value instanceof Blob)
+    return true
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value))
+    return true
+
+  return false
+}

@@ -1,11 +1,8 @@
 {
   "name": "@lingshugroup/corekit-api",
-  "version": "0.0.0",
-  "description": "零数科技前端通用请求封装（Axios）",
+  "version": "0.0.1",
+  "description": "前端请求封装（基于 Axios）",
   "type": "module",
-  "main": "./dist/index.js",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -34,5 +31,10 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DTFN/ls-corekit.git",
+    "directory": "packages/api"
   }
 }

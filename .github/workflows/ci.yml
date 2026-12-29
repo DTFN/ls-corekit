@@ -1,8 +1,10 @@
 name: CI
 
 on:
+  push:
+    branches: [dev]
   pull_request:
-    branches: [main]
+    branches: [dev, main]
   workflow_dispatch:
 
 jobs:
@@ -24,6 +26,8 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+        env:
+          NPM_CONFIG_REGISTRY: 'https://registry.npmjs.org'
 
       - name: Build
         run: pnpm build

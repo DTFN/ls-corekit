@@ -1,4 +1,7 @@
-import type { BrowserOptions, CaptureContext } from '@sentry/browser'
+import type { BrowserOptions, captureException, captureMessage } from '@sentry/browser'
+
+export type MonitorCaptureContext = Parameters<typeof captureException>[1]
+export type MonitorMessageContext = Parameters<typeof captureMessage>[1]
 
 export interface MonitorOptions {
   dsn: string
@@ -30,7 +33,7 @@ export interface ApiErrorReporterOptions {
   sanitize?: (value: unknown) => unknown
   /** 返回 false/null 跳过上报，返回对象则替换原始错误信息 */
   beforeReport?: (info: ApiErrorLike) => boolean | ApiErrorLike | null | undefined
-  capture?: (error: Error, context: CaptureContext) => unknown
+  capture?: (error: Error, context: MonitorCaptureContext) => unknown
 }
 
 export interface TrackEventOptions {

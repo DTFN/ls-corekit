@@ -1,6 +1,6 @@
-import type { Breadcrumb, CaptureContext, User } from '@sentry/browser'
+import type { Breadcrumb, User } from '@sentry/browser'
 import * as Sentry from '@sentry/browser'
-import type { MonitorOptions, TrackEventOptions } from './types'
+import type { MonitorCaptureContext, MonitorMessageContext, MonitorOptions, TrackEventOptions } from './types'
 
 export const DEFAULT_IGNORE_ERRORS: Array<string | RegExp> = [
   /weixinPostMessageHandlers\.weixinDispatchMessage/,
@@ -43,13 +43,13 @@ export function initMonitor(options: MonitorOptions): void {
   }
 }
 
-export function captureError(error: unknown, context?: CaptureContext): string {
+export function captureError(error: unknown, context?: MonitorCaptureContext): string {
   const err = error instanceof Error ? error : new Error(typeof error === 'string' ? error : JSON.stringify(error))
 
   return Sentry.captureException(err, context)
 }
 
-export function captureMessage(message: string, context?: CaptureContext): string {
+export function captureMessage(message: string, context?: MonitorMessageContext): string {
   return Sentry.captureMessage(message, context)
 }
 

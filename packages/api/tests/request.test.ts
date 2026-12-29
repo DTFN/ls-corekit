@@ -1,4 +1,5 @@
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
+import { CanceledError } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Request from '../src/request'
 
@@ -46,6 +47,8 @@ describe('Request', () => {
     const slow2 = client.get('/slow-b')
     const fast1 = client.get('/fast-a')
 
+    await new Promise(r => setTimeout(r, 0))
+
     expect(slow1).toBe(slow2)
     expect(adapter).toHaveBeenCalledTimes(2)
 
@@ -66,13 +69,14 @@ describe('Request', () => {
     const onApiError = vi.fn()
     const client = new Request({
       baseURL: '/api',
+      statusMsg: { 401: '未授权，请重新登录(401)' },
       handleMessage,
       CustomCodeErrorCallback,
       onApiError,
     })
     client.getInstance().defaults.adapter = mockAdapter(() => ({ code: 401, data: null, msg: '登录失效' }))
 
-    await expect(client.get('/me')).rejects.toBe('登录失效')
+    await expect(client.get('/me')).rejects.toMatchObject({ message: '登录失效', code: 401 })
     expect(CustomCodeErrorCallback).toHaveBeenCalledWith('登录失效', 401)
     expect(handleMessage).toHaveBeenCalledWith('登录失效', 401)
     expect(onApiError).toHaveBeenCalledTimes(1)
@@ -140,7 +144,7 @@ describe('Request', () => {
       config,
     }))
 
-    await expect(client.getDownFile('/export')).rejects.toBe('导出失败')
+    await expect(client.getDownFile('/export')).rejects.toMatchObject({ message: '导出失败', code: 40001 })
     expect(handleMessage).toHaveBeenCalledWith('导出失败', 40001)
   })
 
@@ -156,8 +160,93 @@ describe('Request', () => {
       config,
     }))
 
-    await expect(client.getDownFile('/export')).rejects.toBe('无权限')
+    await expect(client.getDownFile('/export')).rejects.toMatchObject({ message: '无权限', code: 401 })
     expect(CustomCodeErrorCallback).toHaveBeenCalledWith('无权限', 401)
     expect(handleMessage).not.toHaveBeenCalled()
+  })
+
+  it('getDownFile JSON 错误触发 onApiError(business)', async () => {
+    const onApiError = vi.fn()
+    const client = new Request({ baseURL: '/api', onApiError })
+    client.getInstance().defaults.adapter = vi.fn(async (config: AxiosRequestConfig) => ({
+      data: new Blob([JSON.stringify({ code: 40001, msg: '导出失败' })], { type: 'application/json' }),
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': 'application/json' },
+      config,
+    }))
+
+    await expect(client.getDownFile('/export')).rejects.toThrow('导出失败')
+    expect(onApiError).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'business',
+      code: 40001,
+      message: '导出失败',
+      url: '/export',
+      method: 'get',
+    }))
+  })
+
+  it('保留调用方 signal，取消时不触发错误提示与上报', async () => {
+    const handleMessage = vi.fn()
+    const onApiError = vi.fn()
+    const client = new Request({ baseURL: '/api', handleMessage, onApiError })
+    const external = new AbortController()
+    const adapter = vi.fn((config: AxiosRequestConfig) => new Promise((_resolve, reject) => {
+      config.signal?.addEventListener('abort', () => reject(new CanceledError('canceled', undefined, config as any)))
+    }))
+    client.getInstance().defaults.adapter = adapter
+
+    const promise = client.get('/abort', undefined, { signal: external.signal })
+    await new Promise(r => setTimeout(r, 0))
+
+    external.abort()
+    await expect(promise).rejects.toBeDefined()
+    expect(adapter.mock.calls[0][0].signal?.aborted).toBe(true)
+    expect(handleMessage).not.toHaveBeenCalled()
+    expect(onApiError).not.toHaveBeenCalled()
+  })
+
+  it('removePending 后新请求不会被旧请求结算误删防重缓存', async () => {
+    const client = new Request({ baseURL: '/api' })
+    const resolvers: Array<(value: any) => void> = []
+    const adapter = vi.fn((config: AxiosRequestConfig) => new Promise((resolve, reject) => {
+      resolvers.push(resolve)
+      config.signal?.addEventListener('abort', () => reject(new CanceledError('canceled', undefined, config as any)))
+    }))
+    client.getInstance().defaults.adapter = adapter
+
+    const first = client.get('/race')
+    await new Promise(r => setTimeout(r, 0))
+    client.removePending({ key: first.requestMapKey!, isConfig: false })
+    const second = client.get('/race')
+    await new Promise(r => setTimeout(r, 0))
+
+    expect(second).not.toBe(first)
+    expect(adapter).toHaveBeenCalledTimes(2)
+    expect(client.get('/race')).toBe(second)
+
+    resolvers[1]({ code: 200, data: 'B', msg: '' })
+    await expect(second).resolves.toBe('B')
+    await expect(first).rejects.toBeDefined()
+  })
+
+  it('FormData 载荷不参与防重缓存', async () => {
+    const client = new Request({ baseURL: '/api' })
+    const adapter = vi.fn(async (config: AxiosRequestConfig) => ({
+      data: { code: 200, data: (config.data as FormData).get('name'), msg: '' },
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+    }))
+    client.getInstance().defaults.adapter = adapter
+
+    const fd1 = new FormData()
+    fd1.append('name', 'a')
+    const fd2 = new FormData()
+    fd2.append('name', 'b')
+
+    await expect(Promise.all([client.post('/upload', fd1), client.post('/upload', fd2)])).resolves.toEqual(['a', 'b'])
+    expect(adapter).toHaveBeenCalledTimes(2)
   })
 })

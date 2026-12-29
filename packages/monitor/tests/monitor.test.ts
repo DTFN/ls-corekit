@@ -33,7 +33,7 @@ describe('initMonitor', () => {
   it('合并默认忽略规则与自定义配置并调用 Sentry.init', () => {
     const customRegex = /custom-ignore/
     initMonitor({
-      dsn: 'https://key@glitchtip.lingshu.net/1',
+      dsn: 'https://key@sentry.example.com/1',
       enabled: true,
       environment: 'prod',
       ignoreErrors: [customRegex],
@@ -41,7 +41,7 @@ describe('initMonitor', () => {
 
     expect(Sentry.init).toHaveBeenCalledTimes(1)
     const config = vi.mocked(Sentry.init).mock.calls[0][0]
-    expect(config?.dsn).toBe('https://key@glitchtip.lingshu.net/1')
+    expect(config?.dsn).toBe('https://key@sentry.example.com/1')
     expect(config?.environment).toBe('prod')
     expect(config?.tracesSampleRate).toBe(0.1)
     expect(config?.ignoreErrors).toContain(customRegex)

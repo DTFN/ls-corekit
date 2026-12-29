@@ -1,7 +1,6 @@
-import type { CaptureContext } from '@sentry/browser'
 import * as Sentry from '@sentry/browser'
 import { sanitizeValue } from './sanitize'
-import type { ApiErrorLike, ApiErrorReporterOptions } from './types'
+import type { ApiErrorLike, ApiErrorReporterOptions, MonitorCaptureContext } from './types'
 
 /**
  * 创建接口错误上报函数，可直接作为 Request 的 onApiError 回调
@@ -10,7 +9,7 @@ import type { ApiErrorLike, ApiErrorReporterOptions } from './types'
 export function createApiErrorReporter(options: ApiErrorReporterOptions = {}): (info: ApiErrorLike) => void {
   const extraKeys = options.sensitiveKeys || []
   const doSanitize = options.sanitize || ((value: unknown) => sanitizeValue(value, extraKeys))
-  const doCapture = options.capture || ((error: Error, context: CaptureContext) => Sentry.captureException(error, context))
+  const doCapture = options.capture || ((error: Error, context: MonitorCaptureContext) => Sentry.captureException(error, context))
 
   return (info: ApiErrorLike) => {
     try {

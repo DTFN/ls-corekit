@@ -1,6 +1,6 @@
 export { default, default as Request, createRequest } from './request'
 export { createHttpClient } from './client'
-export { CUSTOM_CODE_MAP, STATUS_CODE_MAP } from './constants'
+export { STATUS_CODE_MAP } from './constants'
 export { DownloadFileByStream, exportFile } from './utils/file'
 export type { ExportFileOptions } from './utils/file'
 export { default as AsyncPool } from './utils/asyncPool'

@@ -38,6 +38,7 @@ export type RequestPromise<T = any> = Promise<T> & { requestMapKey?: string }
 export interface PendingRequestEntry {
   request: RequestPromise
   abort: () => void
+  cleanup?: () => void
 }
 
 export type PendingCacheMap = Map<string, PendingRequestEntry>
@@ -53,7 +54,7 @@ export interface AxiosCreate extends BatchRequest {
   statusMsg?: Record<string, string>
   /** 自定义成功业务码，默认 [200] */
   successCodes?: Array<Code> | ((code: Code) => boolean)
-  /** 消息提示回调，由业务注入 ElMessage / Toast 等 */
+  /** 消息提示回调，由调用方注入 */
   handleMessage?: (msg: string, code: Code) => void
   /** 自定义处理成功响应，返回 true 时直接 resolve response.data */
   handleResponse?: (response: any) => boolean | undefined

@@ -1,0 +1,35 @@
+{
+  "name": "@lingshugroup/corekit",
+  "version": "0.0.0",
+  "description": "零数科技前端基础能力库聚合入口（corekit/api、corekit/monitor）",
+  "type": "module",
+  "exports": {
+    "./api": {
+      "types": "./dist/api/index.d.ts",
+      "import": "./dist/api/index.js",
+      "default": "./dist/api/index.js"
+    },
+    "./monitor": {
+      "types": "./dist/monitor/index.d.ts",
+      "import": "./dist/monitor/index.js",
+      "default": "./dist/monitor/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lingshugroup/corekit-api": "workspace:^",
+    "@lingshugroup/corekit-monitor": "workspace:^"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  }
+}

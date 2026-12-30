@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/browser'
+import * as Sentry from '@sentry/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApiErrorReporter } from '../src/apiReporter'
 import {
@@ -10,7 +10,7 @@ import {
   trackEvent,
 } from '../src/monitor'
 
-vi.mock('@sentry/browser', () => ({
+vi.mock('@sentry/vue', () => ({
   init: vi.fn(),
   captureException: vi.fn(() => 'event-id'),
   captureMessage: vi.fn(() => 'msg-id'),
@@ -47,6 +47,32 @@ describe('initMonitor', () => {
     expect(config?.ignoreErrors).toContain(customRegex)
     expect(config?.ignoreErrors).toEqual(expect.arrayContaining(DEFAULT_IGNORE_ERRORS))
     expect(isMonitorInitialized()).toBe(true)
+  })
+
+  it('传入 app 时透传给 Sentry.init 以自动捕获 Vue 错误', () => {
+    const app = { config: { errorHandler: undefined } }
+    initMonitor({ dsn: 'https://key@sentry.example.com/1', app: app as any })
+    const config = vi.mocked(Sentry.init).mock.calls[0][0]
+    expect(config?.app).toBe(app)
+  })
+
+  it('透传顶层与 sentryOptions 中的原生配置，顶层显式字段优先', () => {
+    initMonitor({
+      dsn: 'https://key@sentry.example.com/1',
+      environment: 'production',
+      attachProps: false,
+      attachErrorHandler: false,
+      sentryOptions: { environment: 'staging', maxBreadcrumbs: 20 },
+    })
+    const config = vi.mocked(Sentry.init).mock.calls[0][0]
+    expect(config).toMatchObject({
+      environment: 'production',
+      attachProps: false,
+      attachErrorHandler: false,
+      maxBreadcrumbs: 20,
+    })
+    expect(config).not.toHaveProperty('sentryOptions')
+    expect(config).not.toHaveProperty('onInitError')
   })
 })
 
@@ -97,6 +123,43 @@ describe('createApiErrorReporter', () => {
     expect(err).toBeInstanceOf(Error)
     expect((err as Error).message).toBe('[API BUSINESS] 保存失败')
     expect((ctx?.contexts as any).api_request.body).toEqual({ password: '***', keep: 'yes' })
+  })
+
+  it('HTTP 200 的响应与默认业务码 200 不上报', () => {
+    const reporter = createApiErrorReporter()
+    reporter({
+      type: 'business',
+      url: '/api/save',
+      method: 'post',
+      code: 10001,
+      message: '保存失败',
+      response: { status: 200, data: { code: 10001, msg: '保存失败' } },
+    })
+    reporter({
+      type: 'http',
+      url: '/api/order',
+      method: 'get',
+      code: 200,
+      message: 'err',
+      response: { status: 500 },
+    })
+    expect(Sentry.captureException).not.toHaveBeenCalled()
+  })
+
+  it('支持按 ignoreCodes 与 ignorePaths 忽略上报，其余路径与 code 正常上报', () => {
+    const reporter = createApiErrorReporter({
+      ignoreCodes: [200, 401],
+      ignorePaths: ['/api/health', /^\/internal\//],
+    })
+    const base = { type: 'http', method: 'get', message: 'err', response: { status: 500 } }
+
+    reporter({ ...base, url: '/api/order', code: 401 })
+    reporter({ ...base, url: '/api/health?x=1', code: 500 })
+    reporter({ ...base, url: '/internal/cache', code: 500 })
+    expect(Sentry.captureException).not.toHaveBeenCalled()
+
+    reporter({ ...base, url: '/api/order', code: 500 })
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1)
   })
 
   it('beforeReport 返回 false 时不发送上报，返回对象时替换内容上报', () => {

@@ -1,7 +1,7 @@
 {
   "name": "@lingshugroup/corekit-monitor",
   "version": "0.0.1",
-  "description": "前端监控上报封装（基于 @sentry/browser）",
+  "description": "前端监控上报封装（基于 @sentry/vue）",
   "type": "module",
   "exports": {
     ".": {
@@ -22,7 +22,8 @@
   },
   "dependencies": {
     "@sentry/browser": "^8.0.0",
-    "@sentry/core": "^8.0.0"
+    "@sentry/core": "^8.0.0",
+    "@sentry/vue": "^8.55.2"
   },
   "publishConfig": {
     "access": "public",

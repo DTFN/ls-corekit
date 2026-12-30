@@ -1,6 +1,23 @@
-import * as Sentry from '@sentry/browser'
+import * as Sentry from '@sentry/vue'
 import { sanitizeValue } from './sanitize'
 import type { ApiErrorLike, ApiErrorReporterOptions, MonitorCaptureContext } from './types'
+
+function shouldIgnore(info: ApiErrorLike, ignoreCodes: string[], ignorePaths: Array<string | RegExp>): boolean {
+  if ((info.response as { status?: number } | undefined)?.status === 200)
+    return true
+
+  if (ignoreCodes.includes(String(info.code)))
+    return true
+
+  const path = info.url.split('?')[0]
+  return ignorePaths.some((item) => {
+    if (typeof item === 'string')
+      return item === path
+
+    item.lastIndex = 0
+    return item.test(info.url)
+  })
+}
 
 /**
  * 创建接口错误上报函数，可直接作为 Request 的 onApiError 回调
@@ -8,11 +25,16 @@ import type { ApiErrorLike, ApiErrorReporterOptions, MonitorCaptureContext } fro
  */
 export function createApiErrorReporter(options: ApiErrorReporterOptions = {}): (info: ApiErrorLike) => void {
   const extraKeys = options.sensitiveKeys || []
+  const ignoreCodes = (options.ignoreCodes ?? [200]).map(String)
+  const ignorePaths = options.ignorePaths || []
   const doSanitize = options.sanitize || ((value: unknown) => sanitizeValue(value, extraKeys))
   const doCapture = options.capture || ((error: Error, context: MonitorCaptureContext) => Sentry.captureException(error, context))
 
   return (info: ApiErrorLike) => {
     try {
+      if (shouldIgnore(info, ignoreCodes, ignorePaths))
+        return
+
       const reported = options.beforeReport ? options.beforeReport(info) : undefined
 
       if (reported === false || reported === null)

@@ -16,7 +16,7 @@ ls-corekit/
 | 目录 | 发布包名 | 能力 |
 | --- | --- | --- |
 | `packages/api` | `@lingshugroup/corekit-api` | 请求封装（防重、并发池、错误回调、下载、`createHttpClient`） |
-| `packages/monitor` | `@lingshugroup/corekit-monitor` | 监控封装与接口错误脱敏上报（基于 `@sentry/browser`，兼容 Sentry 协议服务） |
+| `packages/monitor` | `@lingshugroup/corekit-monitor` | 监控封装与接口错误脱敏上报（基于 `@sentry/vue`，兼容 Sentry 协议服务） |
 
 > **为什么不是 `@lingshugroup/corekit/api`？**
 > npm 包名只允许 `@scope/name` 一层斜杠，`@lingshugroup/corekit/api` 不是合法包名，`pnpm add @lingshugroup/corekit/api` 会被解析为本地目录 `file:@lingshugroup/corekit/api`。因此需要「两个包、可单独安装」时，包名为 `@lingshugroup/corekit-api` 和 `@lingshugroup/corekit-monitor`。

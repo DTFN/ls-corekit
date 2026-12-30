@@ -1,6 +1,6 @@
 {
   "name": "@lingshugroup/corekit-api",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "前端请求封装（基于 Axios）",
   "type": "module",
   "exports": {

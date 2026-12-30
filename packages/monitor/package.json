@@ -1,6 +1,6 @@
 {
   "name": "@lingshugroup/corekit-monitor",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "前端监控上报封装（基于 @sentry/vue）",
   "type": "module",
   "exports": {

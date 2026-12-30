@@ -281,7 +281,7 @@ export default class Request {
       if (externalSignal.aborted)
         abortController.abort()
       else
-        externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+        externalSignal.addEventListener?.('abort', onExternalAbort, { once: true })
     }
 
     config.signal = abortController.signal
@@ -296,7 +296,7 @@ export default class Request {
     const entry: PendingRequestEntry = {
       request: undefined as unknown as RequestPromise<T>,
       abort: () => abortController.abort(),
-      cleanup: () => externalSignal?.removeEventListener('abort', onExternalAbort),
+      cleanup: () => externalSignal?.removeEventListener?.('abort', onExternalAbort),
     }
 
     const fetchAPI = () => this.disposeRequest<T, D>(this.send<T, D>(method, url, data, config), mapKey, reqCtx, entry)

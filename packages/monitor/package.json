@@ -1,7 +1,7 @@
 {
   "name": "@lingshugroup/corekit-monitor",
-  "version": "0.0.0",
-  "description": "零数科技前端监控封装（基于 @sentry/browser，适配 GlitchTip）",
+  "version": "0.0.2",
+  "description": "前端监控上报封装（基于 @sentry/vue）",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -24,10 +24,17 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@sentry/browser": "^8.0.0"
+    "@sentry/browser": "^8.0.0",
+    "@sentry/core": "^8.0.0",
+    "@sentry/vue": "^8.55.2"
   },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DTFN/ls-corekit.git",
+    "directory": "packages/monitor"
   }
 }

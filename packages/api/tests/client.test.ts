@@ -13,7 +13,7 @@ function createMockAdapter(handler: (config: AxiosRequestConfig) => any) {
   }))
 }
 
-describe('createHttpClient（整合 YLHM 三端公共封装模式）', () => {
+describe('createHttpClient（整合三端公共封装模式）', () => {
   it('401 / 403 默认静默不触发 onMessage，分别进入 onLoginExpired / onNoPermission', async () => {
     const onMessage = vi.fn()
     const onLoginExpired = vi.fn()
@@ -30,18 +30,18 @@ describe('createHttpClient（整合 YLHM 三端公共封装模式）', () => {
     let currentCode = 401
     http.axios.defaults.adapter = createMockAdapter(() => ({ code: currentCode, data: null, msg: '业务提示' }))
 
-    await expect(http.get('/a')).rejects.toBe('业务提示')
+    await expect(http.get('/a')).rejects.toThrow('业务提示')
     expect(onLoginExpired).toHaveBeenCalledWith('业务提示', 401)
     expect(onMessage).not.toHaveBeenCalled()
 
     currentCode = 403
-    await expect(http.get('/b')).rejects.toBe('业务提示')
+    await expect(http.get('/b')).rejects.toThrow('业务提示')
     expect(onNoPermission).toHaveBeenCalledWith('业务提示', 403)
     expect(onMessage).not.toHaveBeenCalled()
 
     currentCode = 20001
     http.instance.statusMsg['20001'] = '自定义错误'
-    await expect(http.get('/c')).rejects.toBe('业务提示')
+    await expect(http.get('/c')).rejects.toThrow('业务提示')
     expect(onBizCodeError).toHaveBeenCalledWith('业务提示', 20001)
     expect(onMessage).toHaveBeenCalledWith('业务提示', 20001)
   })
@@ -55,7 +55,7 @@ describe('createHttpClient（整合 YLHM 三端公共封装模式）', () => {
     })
     http.axios.defaults.adapter = createMockAdapter(() => ({ code: 50010, data: null, msg: 'App 登录过期' }))
 
-    await expect(http.get('/a')).rejects.toBe('App 登录过期')
+    await expect(http.get('/a')).rejects.toThrow('App 登录过期')
     expect(onLoginExpired).toHaveBeenCalledWith('App 登录过期', 50010)
   })
 

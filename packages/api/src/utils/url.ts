@@ -1,8 +1,8 @@
 /**
- * 根据代理前缀配置解析 baseURL（替代业务侧依赖 import.meta.env 的 getApiBaseUrl）
+ * 根据代理前缀配置解析 baseURL，命中时返回空串以走同源代理
  * @param path 接口前缀路径，如 '/api'
  * @param baseUrl 默认后端基础地址
- * @param proxyConfig 代理配置（VITE_PROXY JSON 字符串或 [前缀, 目标][] 数组）
+ * @param proxyConfig 代理配置（[前缀, 目标][] 数组或对应 JSON 字符串）
  */
 export function resolveBaseUrl(
   path: string,

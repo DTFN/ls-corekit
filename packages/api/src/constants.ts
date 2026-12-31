@@ -14,12 +14,3 @@ export const STATUS_CODE_MAP: Record<string, string> = {
   ERR_NETWORK: '网络错误(Network Error)',
   ERR_INTERNET_DISCONNECTED: '请检查网络连接(The Internet Connection Was Lost)',
 }
-
-export const CUSTOM_CODE_MAP: Record<string, string> = {
-  401: '未授权，请重新登录(401)',
-  403: '拒绝访问(403)',
-  601: '请先登录（601）',
-  5002: '登录失效，请重新登录(5002)',
-  5003: '当前用户已在别处登录，请尝试更改密码或重新登录（5003）',
-  5005: 'token 解析失败，请尝试重新登录！（5005）',
-}

@@ -1,16 +1,23 @@
-import type { BrowserOptions, CaptureContext } from '@sentry/browser'
+import type { captureException, captureMessage, init as initSentry } from '@sentry/vue'
 
-export interface MonitorOptions {
+type VueInitOptions = NonNullable<Parameters<typeof initSentry>[0]>
+type VueBaseOptions = Omit<VueInitOptions, 'dsn' | 'enabled' | 'environment' | 'release' | 'tracesSampleRate' | 'debug' | 'ignoreErrors' | 'beforeSend' | 'app'>
+
+export type MonitorCaptureContext = Parameters<typeof captureException>[1]
+export type MonitorMessageContext = Parameters<typeof captureMessage>[1]
+
+export interface MonitorOptions extends VueBaseOptions {
   dsn: string
+  app?: VueInitOptions['app']
   enabled?: boolean
   environment?: string
   release?: string
   tracesSampleRate?: number
   debug?: boolean
   ignoreErrors?: Array<string | RegExp>
-  beforeSend?: BrowserOptions['beforeSend']
+  beforeSend?: VueInitOptions['beforeSend']
   onInitError?: (error: unknown) => void
-  sentryOptions?: Partial<Omit<BrowserOptions, 'dsn' | 'enabled' | 'environment' | 'release' | 'tracesSampleRate' | 'debug' | 'ignoreErrors' | 'beforeSend'>>
+  sentryOptions?: Partial<VueBaseOptions>
 }
 
 export interface ApiErrorLike {
@@ -28,9 +35,13 @@ export interface ApiErrorLike {
 export interface ApiErrorReporterOptions {
   sensitiveKeys?: string[]
   sanitize?: (value: unknown) => unknown
+  /** 不上报的业务码，默认 [200]，仅对 business 类型生效 */
+  ignoreCodes?: Array<string | number>
+  /** 不上报的接口路径，字符串精确匹配路径（忽略 query），正则匹配完整 url；默认 [] 即监听所有路径 */
+  ignorePaths?: Array<string | RegExp>
   /** 返回 false/null 跳过上报，返回对象则替换原始错误信息 */
   beforeReport?: (info: ApiErrorLike) => boolean | ApiErrorLike | null | undefined
-  capture?: (error: Error, context: CaptureContext) => unknown
+  capture?: (error: Error, context: MonitorCaptureContext) => unknown
 }
 
 export interface TrackEventOptions {

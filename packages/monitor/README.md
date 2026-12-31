@@ -66,7 +66,7 @@ app.mount('#app')
 
 除表格列出的字段外，其余 `@sentry/vue` 原生配置（如 `attachProps`、`attachErrorHandler`、`integrations` 等）既可放在 `sentryOptions` 中，也可直接写在 `initMonitor` 顶层；同名时上方字段优先，其次 `sentryOptions`，最后顶层其余字段。
 
-初始化成功后会设置一个 `rTime` 全局 tag（本地时间字符串）并将内部初始化状态置为 `true`。Vue 组件错误由 `@sentry/vue` 自动捕获，无需手动设置 `app.config.errorHandler`。
+初始化成功后会设置 `rTime` 与默认 `error_type=page_load` 全局 tag（本地时间字符串与页面加载/运行时错误分类）并将内部初始化状态置为 `true`。Vue 组件错误由 `@sentry/vue` 自动捕获，无需手动设置 `app.config.errorHandler`。
 
 ### 2. 接口错误上报
 
@@ -88,12 +88,12 @@ const http = createHttpClient({
 | --- | --- | --- | --- |
 | `sensitiveKeys` | `string[]` | `[]` | 额外敏感字段名（不区分大小写），与内置 `DEFAULT_SENSITIVE_KEYS` 合并脱敏 |
 | `sanitize` | `(value: unknown) => unknown` | 内置 `sanitizeValue` | 完全自定义脱敏函数（设置后不叠加 `sensitiveKeys`） |
-| `ignoreCodes` | `Array<string \| number>` | `[200]` | 不上报的业务码；与 HTTP 200 响应一并过滤 |
+| `ignoreCodes` | `Array<string \| number>` | `[200]` | 不上报的业务码，仅对 `business` 类型生效 |
 | `ignorePaths` | `Array<string \| RegExp>` | `[]` | 不上报的接口路径；字符串精确匹配路径（忽略 query），正则匹配完整 `url`；默认监听所有路径 |
 | `beforeReport` | `(info: ApiErrorLike) => boolean \| ApiErrorLike \| null \| undefined` | 无 | 返回 `false`/`null` 跳过本次上报；返回对象则替换原始错误信息 |
 | `capture` | `(error: Error, context) => unknown` | `Sentry.captureException` | 自定义投递函数 |
 
-HTTP 200 的响应与业务码 `200`（默认 `ignoreCodes`）一律不上报；默认监听所有 path，可按 code / path 追加忽略规则：
+业务错误（`type: 'business'`）不受 HTTP 状态码影响：只要业务码不是成功码且不在 `ignoreCodes` 中（默认忽略 `200`）就上报；HTTP 状态非 200 的错误（`type: 'http'`）与网络错误（`type: 'network'`）始终上报，`ignoreCodes` 不会过滤它们，`ignorePaths` 仍生效。HTTP 错误带 `api_error_type=http` 标签，可在 Sentry 平台配置 Issue Alert 筛选该标签并发送邮件通知。默认监听所有 path，可按 code / path 追加忽略规则：
 
 ```ts
 onApiError: createApiErrorReporter({
@@ -102,7 +102,7 @@ onApiError: createApiErrorReporter({
 })
 ```
 
-上报内容：tag 含 `api_error_type`、`api_url`、`api_method`、`api_code`；`contexts.api_request` 含脱敏后的 `params`/`body`（及 url/method），`contexts.api_response` 含 `code`/`message` 与脱敏后的 `data`。若 `rawError` 是 `Error` 则直接用原错误，否则包装为 `new Error('[API TYPE] message')`。内置脱敏键见 `DEFAULT_SENSITIVE_KEYS`（`password`、`token`、`authorization`、`secret`、`idCard`、`phone`、`mobile`、`email`、`captcha`）。
+上报内容：tag 含 `error_type`（`api` / `network`）、`api_error_type`、`api_url`、`api_method`、`api_code`；`contexts.api_request` 含脱敏后的 `params`/`body`（及 url/method），`contexts.api_response` 含 `code`/`message` 与脱敏后的 `data`。若 `rawError` 是 `Error` 则直接用原错误，否则包装为 `new Error('[API TYPE] message')`。内置脱敏键见 `DEFAULT_SENSITIVE_KEYS`（`password`、`token`、`authorization`、`secret`、`idCard`、`phone`、`mobile`、`email`、`captcha`）。
 
 ### 3. 事件与辅助方法
 

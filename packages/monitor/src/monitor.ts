@@ -47,6 +47,7 @@ export function initMonitor(options: MonitorOptions): void {
     })
     Sentry.setTags({
       rTime: new Date().toLocaleString(),
+      error_type: 'page_load',
     })
     initialized = true
   }

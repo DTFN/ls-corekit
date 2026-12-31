@@ -84,6 +84,7 @@ pnpm build       # 构建 packages/api、packages/monitor 各自的 dist
 pnpm typecheck   # 类型检查
 pnpm test        # 运行 Vitest 单元测试
 pnpm lint        # ESLint 检查
+pnpm pack:test   # 构建并打包测试 tarball 到根目录 dist/（已被 .gitignore 忽略）
 ```
 
 ## 分支与发布流程（dev 开发，合并 main 自动升版发布）

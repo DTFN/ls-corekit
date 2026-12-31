@@ -46,6 +46,7 @@ describe('initMonitor', () => {
     expect(config?.tracesSampleRate).toBe(0.1)
     expect(config?.ignoreErrors).toContain(customRegex)
     expect(config?.ignoreErrors).toEqual(expect.arrayContaining(DEFAULT_IGNORE_ERRORS))
+    expect(Sentry.setTags).toHaveBeenCalledWith(expect.objectContaining({ error_type: 'page_load' }))
     expect(isMonitorInitialized()).toBe(true)
   })
 
@@ -97,6 +98,7 @@ describe('createApiErrorReporter', () => {
     const [err, ctx] = vi.mocked(Sentry.captureException).mock.calls[0]
     expect(err).toBe(rawError)
     expect(ctx?.tags).toEqual({
+      error_type: 'http',
       api_error_type: 'http',
       api_url: '/api/login',
       api_method: 'post',
@@ -122,10 +124,26 @@ describe('createApiErrorReporter', () => {
     const [err, ctx] = vi.mocked(Sentry.captureException).mock.calls[0]
     expect(err).toBeInstanceOf(Error)
     expect((err as Error).message).toBe('[API BUSINESS] 保存失败')
+    expect(ctx?.tags?.error_type).toBe('api')
     expect((ctx?.contexts as any).api_request.body).toEqual({ password: '***', keep: 'yes' })
   })
 
-  it('HTTP 200 的响应与默认业务码 200 不上报', () => {
+  it('网络错误使用 error_type=network 标签', () => {
+    const reporter = createApiErrorReporter()
+    reporter({
+      type: 'network',
+      url: '/api/save',
+      method: 'post',
+      code: 'ERR_NETWORK',
+      message: '网络异常',
+    })
+
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1)
+    const [, ctx] = vi.mocked(Sentry.captureException).mock.calls[0]
+    expect(ctx?.tags?.error_type).toBe('network')
+  })
+
+  it('业务错误不受 HTTP 200 影响，默认业务码 200 不上报，HTTP 错误始终上报', () => {
     const reporter = createApiErrorReporter()
     reporter({
       type: 'business',
@@ -135,6 +153,19 @@ describe('createApiErrorReporter', () => {
       message: '保存失败',
       response: { status: 200, data: { code: 10001, msg: '保存失败' } },
     })
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(Sentry.captureException).mock.calls[0][1]?.tags?.api_code).toBe('10001')
+
+    reporter({
+      type: 'business',
+      url: '/api/save',
+      method: 'post',
+      code: 200,
+      message: 'ok',
+      response: { status: 200, data: { code: 200 } },
+    })
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1)
+
     reporter({
       type: 'http',
       url: '/api/order',
@@ -143,7 +174,8 @@ describe('createApiErrorReporter', () => {
       message: 'err',
       response: { status: 500 },
     })
-    expect(Sentry.captureException).not.toHaveBeenCalled()
+    expect(Sentry.captureException).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(Sentry.captureException).mock.calls[1][1]?.tags?.api_error_type).toBe('http')
   })
 
   it('支持按 ignoreCodes 与 ignorePaths 忽略上报，其余路径与 code 正常上报', () => {
@@ -151,15 +183,21 @@ describe('createApiErrorReporter', () => {
       ignoreCodes: [200, 401],
       ignorePaths: ['/api/health', /^\/internal\//],
     })
-    const base = { type: 'http', method: 'get', message: 'err', response: { status: 500 } }
+    const biz = { type: 'business', method: 'post', message: 'err', response: { status: 200 } }
 
-    reporter({ ...base, url: '/api/order', code: 401 })
-    reporter({ ...base, url: '/api/health?x=1', code: 500 })
-    reporter({ ...base, url: '/internal/cache', code: 500 })
+    reporter({ ...biz, url: '/api/order', code: 401 })
+    reporter({ ...biz, url: '/api/health?x=1', code: 500 })
+    reporter({ ...biz, url: '/internal/cache', code: 500 })
     expect(Sentry.captureException).not.toHaveBeenCalled()
 
-    reporter({ ...base, url: '/api/order', code: 500 })
+    reporter({ ...biz, url: '/api/order', code: 500 })
     expect(Sentry.captureException).toHaveBeenCalledTimes(1)
+
+    reporter({ type: 'http', url: '/api/order', method: 'get', code: 401, message: 'err', response: { status: 500 } })
+    expect(Sentry.captureException).toHaveBeenCalledTimes(2)
+
+    reporter({ type: 'http', url: '/api/health', method: 'get', code: 500, message: 'err', response: { status: 500 } })
+    expect(Sentry.captureException).toHaveBeenCalledTimes(2)
   })
 
   it('beforeReport 返回 false 时不发送上报，返回对象时替换内容上报', () => {

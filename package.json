@@ -15,6 +15,7 @@
     "changeset": "changeset",
     "version-packages": "changeset version",
     "bootstrap:oidc": "node scripts/bootstrap-oidc.mjs",
+    "pack:test": "pnpm build && node scripts/pack-test.mjs",
     "release": "pnpm build && pnpm -r publish --access public --tag latest --no-git-checks"
   },
   "devDependencies": {

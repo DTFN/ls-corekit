@@ -3,10 +3,8 @@ import { sanitizeValue } from './sanitize'
 import type { ApiErrorLike, ApiErrorReporterOptions, MonitorCaptureContext } from './types'
 
 function shouldIgnore(info: ApiErrorLike, ignoreCodes: string[], ignorePaths: Array<string | RegExp>): boolean {
-  if ((info.response as { status?: number } | undefined)?.status === 200)
-    return true
-
-  if (ignoreCodes.includes(String(info.code)))
+  // 业务错误按业务码过滤，不受 HTTP 200 影响；HTTP 错误始终上报
+  if (info.type === 'business' && ignoreCodes.includes(String(info.code)))
     return true
 
   const path = info.url.split('?')[0]
@@ -49,6 +47,7 @@ export function createApiErrorReporter(options: ApiErrorReporterOptions = {}): (
 
       doCapture(error, {
         tags: {
+          error_type: payload.type === 'network' ? 'network' : 'api',
           api_error_type: String(payload.type),
           api_url: String(payload.url),
           api_method: String(payload.method),

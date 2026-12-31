@@ -35,7 +35,7 @@ export interface ApiErrorLike {
 export interface ApiErrorReporterOptions {
   sensitiveKeys?: string[]
   sanitize?: (value: unknown) => unknown
-  /** 不上报的业务码，默认 [200] */
+  /** 不上报的业务码，默认 [200]，仅对 business 类型生效 */
   ignoreCodes?: Array<string | number>
   /** 不上报的接口路径，字符串精确匹配路径（忽略 query），正则匹配完整 url；默认 [] 即监听所有路径 */
   ignorePaths?: Array<string | RegExp>

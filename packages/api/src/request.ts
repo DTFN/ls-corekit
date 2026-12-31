@@ -107,6 +107,15 @@ export default class Request {
     return this.successCodes.includes(code)
   }
 
+  private runCallback(callback: () => void): void {
+    try {
+      callback()
+    }
+    catch {
+      // 回调异常不应覆盖原始请求错误
+    }
+  }
+
   private send<T, D>(
     method: SupportedMethod,
     url: string,
@@ -151,6 +160,9 @@ export default class Request {
       )
     })
 
+    // 请求错误已由请求层提示并上报，标记为已处理，避免调用方未 catch 时触发全局 UnhandledRejection 重复事件
+    void FetchAPI.catch(() => {})
+
     return FetchAPI
   }
 
@@ -163,30 +175,32 @@ export default class Request {
     const body: Partial<ResponseData<T>> = data || {}
     const { code, msg } = body
 
-    if (status === 200 && this.isSuccessCode(code as Code)) {
+    if (status >= 200 && status < 300 && this.isSuccessCode(code as Code)) {
       return clone(body.data as T)
     }
 
     const errorMessage: string = msg || (code !== undefined ? this.statusMsg[String(code)] : '') || ''
+    const error = createBusinessError(errorMessage, code as Code)
 
     if (code !== undefined && Object.prototype.hasOwnProperty.call(this.statusMsg, String(code))) {
-      this.CustomCodeErrorCallback(errorMessage, code as Code)
+      this.runCallback(() => this.CustomCodeErrorCallback(errorMessage, code as Code))
     }
 
-    this.handleMessage(errorMessage, code as Code)
+    this.runCallback(() => this.handleMessage(errorMessage, code as Code))
 
-    this.onApiError?.({
+    this.runCallback(() => this.onApiError?.({
       type: 'business',
       url: reqCtx.url || res.config?.url || '',
       method: reqCtx.method || res.config?.method || '',
       code: code as Code,
       message: errorMessage,
+      rawError: error,
       response: res,
       params: reqCtx.params ?? res.config?.params,
       data: reqCtx.data ?? res.config?.data,
-    })
+    }))
 
-    throw createBusinessError(errorMessage, code as Code)
+    throw error
   }
 
   private handleFailedRequest<T>(error: any, reqCtx: RequestContext): Promise<T> {
@@ -211,15 +225,15 @@ export default class Request {
       const msgCode = bodyCode ?? status
 
       if (Object.prototype.hasOwnProperty.call(this.statusMsg, String(status))) {
-        this.CustomCodeErrorCallback(codeErrorMessage, status)
+        this.runCallback(() => this.CustomCodeErrorCallback(codeErrorMessage, status))
       }
       else if (status === 500 && bodyCode !== undefined && Object.prototype.hasOwnProperty.call(this.statusMsg, String(bodyCode))) {
-        this.CustomCodeErrorCallback(codeErrorMessage, bodyCode)
+        this.runCallback(() => this.CustomCodeErrorCallback(codeErrorMessage, bodyCode))
       }
 
-      this.handleMessage(codeErrorMessage, msgCode)
+      this.runCallback(() => this.handleMessage(codeErrorMessage, msgCode))
 
-      this.onApiError?.({
+      this.runCallback(() => this.onApiError?.({
         type: 'http',
         url,
         method,
@@ -229,16 +243,16 @@ export default class Request {
         response: error.response,
         params,
         data,
-      })
+      }))
     }
     else {
       const errCode = error?.code ?? ''
       const httpErrorMessage: string = STATUS_CODE_MAP[String(errCode)] || error?.message || ''
 
-      this.CustomHttpErrorCallback(httpErrorMessage, errCode)
-      this.handleMessage(httpErrorMessage, errCode)
+      this.runCallback(() => this.CustomHttpErrorCallback(httpErrorMessage, errCode))
+      this.runCallback(() => this.handleMessage(httpErrorMessage, errCode))
 
-      this.onApiError?.({
+      this.runCallback(() => this.onApiError?.({
         type: 'network',
         url,
         method,
@@ -248,7 +262,7 @@ export default class Request {
         response: undefined,
         params,
         data,
-      })
+      }))
     }
 
     return Promise.reject(error)
@@ -267,14 +281,17 @@ export default class Request {
     }
 
     const mapKey = generateReqKey({ method, url, params: config.params, data })
-    const pendingRequest = this.#pendingMap.get(mapKey)
+    const externalSignal = config.signal
 
-    if (pendingRequest) {
-      return pendingRequest.request
+    if (!externalSignal) {
+      const pendingRequest = this.#pendingMap.get(mapKey)
+
+      if (pendingRequest) {
+        return pendingRequest.request
+      }
     }
 
     const abortController = new AbortController()
-    const externalSignal = config.signal
     const onExternalAbort = () => abortController.abort()
 
     if (externalSignal) {
@@ -308,7 +325,9 @@ export default class Request {
     asyncFetch.requestMapKey = mapKey
     entry.request = asyncFetch
 
-    this.#pendingMap.set(mapKey, entry)
+    if (!externalSignal) {
+      this.#pendingMap.set(mapKey, entry)
+    }
 
     return asyncFetch
   }
@@ -347,31 +366,63 @@ export default class Request {
   }
 
   getDown<T = any, D = any>(url: string, params?: any, config?: AxiosRequestConfig): Promise<AxiosResponse<T, D>> {
-    return this.#axiosInstance.get(url, { ...config, params: params !== undefined ? params : config?.params, responseType: 'blob' })
+    const requestParams = params !== undefined ? params : config?.params
+    const reqCtx: RequestContext = { url, method: 'get', params: requestParams }
+    const request = this.#axiosInstance
+      .get<T, AxiosResponse<T, D>>(url, { ...config, params: requestParams, responseType: 'blob' })
+      .catch(error => this.handleFailedRequest<AxiosResponse<T, D>>(error, reqCtx))
+
+    void request.catch(() => {})
+
+    return request
   }
 
   postDown<T = any, D = any>(url: string, data?: D, config?: AxiosRequestConfig): Promise<AxiosResponse<T, D>> {
-    return this.#axiosInstance.post(url, data, { ...config, responseType: 'blob' })
+    const reqCtx: RequestContext = { url, method: 'post', data }
+    const request = this.#axiosInstance
+      .post<T, AxiosResponse<T, D>>(url, data, { ...config, responseType: 'blob' })
+      .catch(error => this.handleFailedRequest<AxiosResponse<T, D>>(error, reqCtx))
+
+    void request.catch(() => {})
+
+    return request
   }
 
   getDownFile<T = any, D = any>(url: string, params?: any, config?: AxiosRequestConfig): Promise<AxiosResponse<T, D>> {
-    return exportFile(this.#axiosInstance.get(url, { ...config, params: params !== undefined ? params : config?.params, responseType: 'blob' }), {
+    const requestParams = params !== undefined ? params : config?.params
+    const reqCtx: RequestContext = { url, method: 'get', params: requestParams }
+    const request = this.#axiosInstance
+      .get<T, AxiosResponse<T, D>>(url, { ...config, params: requestParams, responseType: 'blob' })
+      .catch(error => this.handleFailedRequest<AxiosResponse<T, D>>(error, reqCtx))
+    const result = exportFile(request, {
       errorCodes: this.downloadFileErrorCodes,
       onCustomCodeError: this.CustomCodeErrorCallback,
       onMessage: this.handleMessage,
       onApiError: this.onApiError,
-      context: { url, method: 'get', params: params !== undefined ? params : config?.params },
+      context: { url, method: 'get', params: requestParams },
     }) as Promise<AxiosResponse<T, D>>
+
+    void result.catch(() => {})
+
+    return result
   }
 
   postDownFile<T = any, D = any>(url: string, data?: D, config?: AxiosRequestConfig): Promise<AxiosResponse<T, D>> {
-    return exportFile(this.#axiosInstance.post(url, data, { ...config, responseType: 'blob' }), {
+    const reqCtx: RequestContext = { url, method: 'post', data }
+    const request = this.#axiosInstance
+      .post<T, AxiosResponse<T, D>>(url, data, { ...config, responseType: 'blob' })
+      .catch(error => this.handleFailedRequest<AxiosResponse<T, D>>(error, reqCtx))
+    const result = exportFile(request, {
       errorCodes: this.downloadFileErrorCodes,
       onCustomCodeError: this.CustomCodeErrorCallback,
       onMessage: this.handleMessage,
       onApiError: this.onApiError,
       context: { url, method: 'post', data },
     }) as Promise<AxiosResponse<T, D>>
+
+    void result.catch(() => {})
+
+    return result
   }
 }
 

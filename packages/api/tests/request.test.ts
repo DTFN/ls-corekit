@@ -35,6 +35,19 @@ describe('Request', () => {
     expect(adapter).toHaveBeenCalledTimes(2)
   })
 
+  it('HTTP 2xx（如 201）带成功业务码时正常返回 data.data', async () => {
+    const client = new Request({ baseURL: '/api' })
+    client.getInstance().defaults.adapter = vi.fn(async (config: AxiosRequestConfig) => ({
+      data: { code: 200, data: { id: 1 }, msg: 'ok' },
+      status: 201,
+      statusText: 'Created',
+      headers: {},
+      config,
+    }))
+
+    await expect(client.post('/create', { name: 'a' })).resolves.toEqual({ id: 1 })
+  })
+
   it('并发相同请求复用同一 Promise，且单个请求完成不会误清其他进行中请求的缓存', async () => {
     const client = new Request({ baseURL: '/api' })
     const resolvers: Record<string, (value: any) => void> = {}
@@ -81,6 +94,8 @@ describe('Request', () => {
     expect(handleMessage).toHaveBeenCalledWith('登录失效', 401)
     expect(onApiError).toHaveBeenCalledTimes(1)
     expect(onApiError.mock.calls[0][0]).toMatchObject({ type: 'business', code: 401, message: '登录失效', url: '/me' })
+    expect(onApiError.mock.calls[0][0].rawError).toBeInstanceOf(Error)
+    expect(onApiError.mock.calls[0][0].rawError).toMatchObject({ message: '登录失效', code: 401 })
   })
 
   it('HTTP 错误与网络错误分别上报 http / network 类型', async () => {
@@ -131,6 +146,56 @@ describe('Request', () => {
 
     expect(result).toEqual(['/p/1', '/p/2', '/p/3', '/p/4', '/p/5'])
     expect(peak).toBe(2)
+  })
+
+  it('下载接口 HTTP/网络错误也会触发错误分发与 onApiError', async () => {
+    const handleMessage = vi.fn()
+    const onApiError = vi.fn()
+    const client = new Request({ baseURL: '/api', handleMessage, onApiError })
+    const adapter = vi.fn()
+    client.getInstance().defaults.adapter = adapter
+
+    adapter.mockRejectedValueOnce({
+      config: { url: '/export', method: 'get' },
+      response: { status: 500, data: { code: 50001, msg: '导出服务异常' }, headers: {}, config: {} },
+      message: 'Request failed with status code 500',
+    })
+    await expect(client.getDownFile('/export')).rejects.toBeDefined()
+    expect(handleMessage).toHaveBeenCalledWith('导出服务异常', 50001)
+    expect(onApiError.mock.calls[0][0]).toMatchObject({ type: 'http', url: '/export', method: 'get', code: 50001 })
+
+    adapter.mockRejectedValueOnce({
+      config: { url: '/export', method: 'post' },
+      code: 'ERR_NETWORK',
+      message: 'Network Error',
+    })
+    await expect(client.postDownFile('/export', { id: 1 })).rejects.toBeDefined()
+    expect(onApiError.mock.calls[1][0]).toMatchObject({ type: 'network', url: '/export', method: 'post', code: 'ERR_NETWORK' })
+  })
+
+  it('带外部 signal 的请求不参与防重复用，取消互不影响', async () => {
+    const client = new Request({ baseURL: '/api' })
+    const resolvers: Array<(value: any) => void> = []
+    const configs: AxiosRequestConfig[] = []
+    const adapter = vi.fn((config: AxiosRequestConfig) => new Promise((resolve, reject) => {
+      resolvers.push(resolve)
+      configs.push(config)
+      config.signal?.addEventListener('abort', () => reject(new CanceledError('canceled', undefined, config as any)))
+    }))
+    client.getInstance().defaults.adapter = adapter
+
+    const first = client.get('/same')
+    const controller = new AbortController()
+    const second = client.get('/same', undefined, { signal: controller.signal })
+    await new Promise(r => setTimeout(r, 0))
+
+    expect(second).not.toBe(first)
+    expect(adapter).toHaveBeenCalledTimes(2)
+
+    controller.abort()
+    await expect(second).rejects.toBeDefined()
+    resolvers[0]({ data: { code: 200, data: 'ok', msg: '' }, status: 200, statusText: 'OK', headers: {}, config: configs[0] })
+    await expect(first).resolves.toBe('ok')
   })
 
   it('getDownFile 收到 JSON 错误时不依赖 UI 库，普通错误走 handleMessage 并 reject', async () => {
@@ -184,6 +249,8 @@ describe('Request', () => {
       url: '/export',
       method: 'get',
     }))
+    expect(onApiError.mock.calls[0][0].rawError).toBeInstanceOf(Error)
+    expect(onApiError.mock.calls[0][0].rawError).toMatchObject({ message: '导出失败', code: 40001 })
   })
 
   it('保留调用方 signal，取消时不触发错误提示与上报', async () => {

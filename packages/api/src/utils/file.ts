@@ -74,6 +74,7 @@ export function exportFile(request: Promise<AxiosResponse>, options: ExportFileO
         : response.data
       const code = res?.code ?? ''
       const msg = res?.msg || '文件下载失败，请稍后再试！'
+      const error = Object.assign(new Error(msg), { code })
 
       if (errorCodes.map(String).includes(String(code))) {
         onCustomCodeError?.(msg, code)
@@ -88,12 +89,13 @@ export function exportFile(request: Promise<AxiosResponse>, options: ExportFileO
         method: context?.method || response.config?.method || '',
         code,
         message: msg,
+        rawError: error,
         response,
         params: context?.params ?? response.config?.params,
         data: context?.data ?? response.config?.data,
       })
 
-      return Promise.reject(Object.assign(new Error(msg), { code }))
+      return Promise.reject(error)
     }
 
     const contentType = getHeader(response.headers, 'content-type')

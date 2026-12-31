@@ -97,9 +97,9 @@ export default http.axios
 | `get` | `(url, params?, config?)` | `body.data`（深拷贝） | `params` 优先级高于 `config.params`；参与防重复用 |
 | `del` | `(url, params?, config?)` | `body.data`（深拷贝） | 底层走 HTTP `DELETE`，参数放在 `params` |
 | `post` / `put` | `(url, data?, config?)` | `body.data`（深拷贝） | 参数放在请求体 `data`；参与防重复用 |
-| `getDown` | `(url, params?, config?)` | 原始 `AxiosResponse` | `responseType: 'blob'`，不经过业务码解析与错误回调分发 |
+| `getDown` | `(url, params?, config?)` | 原始 `AxiosResponse` | `responseType: 'blob'`，不解析业务码；HTTP/网络错误走错误分发与 `onApiError` |
 | `postDown` | `(url, data?, config?)` | 原始 `AxiosResponse` | 同上，POST 下载 |
-| `getDownFile` | `(url, params?, config?)` | `AxiosResponse` | 解析文件名并触发浏览器下载；收到 JSON 错误体走回调并 reject |
+| `getDownFile` | `(url, params?, config?)` | `AxiosResponse` | 解析文件名并触发浏览器下载；JSON 业务错误、HTTP/网络错误均走回调并 reject |
 | `postDownFile` | `(url, data?, config?)` | `AxiosResponse` | 同上，POST 下载并触发浏览器下载 |
 | `instance` | `Request` | - | 底层实例，可调用 `removePending` |
 | `axios` | `AxiosInstance` | - | 底层 Axios 实例，可通过 `http.axios.interceptors` 扩展 |
@@ -111,12 +111,12 @@ export default http.axios
 
 ## 响应、错误与防重规则
 
-- **默认响应信封**：期望形如 `{ code: number, data: T, msg: string }`；仅当 HTTP `status === 200` 且 `isSuccessCode(code)` 为真时 resolve `clone(body.data)`。
-- **业务错误分发**（HTTP 200 但业务码失败）：`errorMessage` 取 `body.msg || statusMsg[code] || ''`；若 `code` 是 `statusMsg` 的 key，触发 `CustomCodeErrorCallback`；随后调用 `handleMessage` 与 `onApiError({ type: 'business', ... })`。
+- **默认响应信封**：期望形如 `{ code: number, data: T, msg: string }`；仅当 HTTP 状态为 2xx 且 `isSuccessCode(code)` 为真时 resolve `clone(body.data)`。
+- **业务错误分发**（HTTP 200 但业务码失败）：`errorMessage` 取 `body.msg || statusMsg[code] || ''`；若 `code` 是 `statusMsg` 的 key，触发 `CustomCodeErrorCallback`；随后调用 `handleMessage` 与 `onApiError({ type: 'business', ... })`，其中 `rawError` 为随后 reject 的同一个 `Error` 实例。
 - **HTTP 错误分发**：`body.msg || statusMsg[status] || STATUS_CODE_MAP[status]`；`status` 在 `statusMsg` 中则回调 `CustomCodeErrorCallback(status)`，否则当 `status === 500` 且 `body.code` 在 `statusMsg` 中时回调 `body.code`；调用 `handleMessage` 与 `onApiError({ type: 'http' })`。
 - **网络/超时错误分发**：文案取 `STATUS_CODE_MAP[errCode] || error.message`，触发 `CustomHttpErrorCallback`（`onHttpError`）、`handleMessage` 与 `onApiError({ type: 'network' })`。
-- **reject 形态**：业务错误与下载 JSON 错误为带 `code`、`message` 的 `Error` 对象；HTTP/网络错误为原始 AxiosError；主动取消为 Axios `CanceledError`。
-- **防重与 FormData**：非 `Form` 类请求的 `method + url + params(或 data)`（剔除 null/undefined 后 MD5）相同则复用同一 Promise；显式表单 Content-Type 或 `FormData`/`Blob`/`ArrayBuffer` 载荷不参与防重，也不会覆盖调用方 `config.signal`（内部做信号合并）。下载接口 `getDown`/`postDown`/`getDownFile`/`postDownFile` 不参与防重。
+- **reject 形态**：业务错误与下载 JSON 错误为带 `code`、`message` 的 `Error` 对象（`onApiError` 的 `rawError` 即同一个实例）；HTTP/网络错误为原始 AxiosError；主动取消为 Axios `CanceledError`。请求 Promise 内部已标记 rejection 已处理，调用方未 `catch` 时不会额外触发全局 `unhandledrejection`。
+- **防重与 FormData**：非 `Form` 类请求的 `method + url + params(或 data)`（剔除 null/undefined 后 MD5）相同则复用同一 Promise；显式表单 Content-Type 或 `FormData`/`Blob`/`ArrayBuffer` 载荷不参与防重；带 `config.signal` 的请求不参与防重也不写入防重表，避免不同调用方的取消信号互相影响。下载接口 `getDown`/`postDown`/`getDownFile`/`postDownFile` 不参与防重。
 
 ## 工具函数与命名导出
 

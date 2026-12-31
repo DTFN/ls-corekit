@@ -2,12 +2,16 @@ import * as Sentry from '@sentry/vue'
 import { sanitizeValue } from './sanitize'
 import type { ApiErrorLike, ApiErrorReporterOptions, MonitorCaptureContext } from './types'
 
+function getApiPath(url: string): string {
+  return url.split(/[?#]/)[0]
+}
+
 function shouldIgnore(info: ApiErrorLike, ignoreCodes: string[], ignorePaths: Array<string | RegExp>): boolean {
   // 业务错误按业务码过滤，不受 HTTP 200 影响；HTTP 错误始终上报
   if (info.type === 'business' && ignoreCodes.includes(String(info.code)))
     return true
 
-  const path = info.url.split('?')[0]
+  const path = getApiPath(info.url)
   return ignorePaths.some((item) => {
     if (typeof item === 'string')
       return item === path
@@ -44,17 +48,20 @@ export function createApiErrorReporter(options: ApiErrorReporterOptions = {}): (
         : new Error(`[API ${String(payload.type).toUpperCase()}] ${payload.message}`)
 
       const response = payload.response as { data?: unknown } | undefined
+      const path = getApiPath(String(payload.url))
 
       doCapture(error, {
         tags: {
           error_type: payload.type === 'network' ? 'network' : 'api',
           api_error_type: String(payload.type),
+          api_path: path,
           api_url: String(payload.url),
           api_method: String(payload.method),
           api_code: String(payload.code),
         },
         contexts: {
           api_request: {
+            path,
             url: payload.url,
             method: payload.method,
             params: doSanitize(payload.params),

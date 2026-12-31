@@ -102,7 +102,7 @@ onApiError: createApiErrorReporter({
 })
 ```
 
-上报内容：tag 含 `error_type`（`api` / `network`）、`api_error_type`、`api_url`、`api_method`、`api_code`；`contexts.api_request` 含脱敏后的 `params`/`body`（及 url/method），`contexts.api_response` 含 `code`/`message` 与脱敏后的 `data`。若 `rawError` 是 `Error` 则直接用原错误，否则包装为 `new Error('[API TYPE] message')`。内置脱敏键见 `DEFAULT_SENSITIVE_KEYS`（`password`、`token`、`authorization`、`secret`、`idCard`、`phone`、`mobile`、`email`、`captcha`）。
+上报内容：tag 含 `error_type`（`api` / `network`）、`api_error_type`、`api_path`、`api_url`、`api_method`、`api_code`；`contexts.api_request` 含 `path`/`url`/`method` 与脱敏后的 `params`/`body`，`contexts.api_response` 含 `code`/`message` 与脱敏后的 `data`。若 `rawError` 是 `Error` 则直接用原错误，否则包装为 `new Error('[API TYPE] message')`。内置脱敏键见 `DEFAULT_SENSITIVE_KEYS`（`password`、`token`、`authorization`、`secret`、`idCard`、`phone`、`mobile`、`email`、`captcha`）。
 
 ### 3. 事件与辅助方法
 

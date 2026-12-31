@@ -100,11 +100,13 @@ describe('createApiErrorReporter', () => {
     expect(ctx?.tags).toEqual({
       error_type: 'http',
       api_error_type: 'http',
+      api_path: '/api/login',
       api_url: '/api/login',
       api_method: 'post',
       api_code: '500',
     })
     const contexts = ctx?.contexts as any
+    expect(contexts.api_request.path).toBe('/api/login')
     expect(contexts.api_request.params).toEqual({ page: 1 })
     expect(contexts.api_request.body).toEqual({ username: 'tom', password: '***' })
     expect(contexts.api_response.data).toEqual({ msg: 'fail', token: '***' })
